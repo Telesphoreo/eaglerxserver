@@ -16,6 +16,8 @@
 
 package net.lax1dude.eaglercraft.backend.server.base;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import net.lax1dude.eaglercraft.backend.server.adapter.IEaglerXServerPlayerInitializer;
 import net.lax1dude.eaglercraft.backend.server.adapter.IPlatformPlayer;
 import net.lax1dude.eaglercraft.backend.server.adapter.IPlatformPlayerInitializer;
@@ -100,10 +102,15 @@ class EaglerXServerPlayerInitializer<PlayerObject> implements
 			EaglerPlayerInstance<PlayerObject> instance = new EaglerPlayerInstance<>(initializer.getPlayer(), conn,
 					profileData.brandUUID);
 			initializer.setPlayerAttachment(instance);
+			AtomicBoolean handedOff = new AtomicBoolean();
 			try {
 				server.registerEaglerPlayer(instance, profileData, () -> {
-					initializer.complete();
-					server.eventDispatcher().dispatchInitializePlayerEvent(instance, profileData.extraData, null);
+					handedOff.set(true);
+					if (initializer.complete()) {
+						server.eventDispatcher().dispatchInitializePlayerEvent(instance, profileData.extraData, null);
+					} else {
+						unregister(instance, false);
+					}
 				});
 			} catch (EaglerXServer.RegistrationStateException ex) {
 				try {
@@ -112,6 +119,13 @@ class EaglerXServerPlayerInitializer<PlayerObject> implements
 					initializer.cancel();
 				}
 				return;
+			} catch (RuntimeException | Error ex) {
+				// Registration added the player and then failed, for example on a channel that already closed.
+				// The platform never received it, so nothing else would remove it.
+				if (!handedOff.get()) {
+					unregister(instance, false);
+				}
+				throw ex;
 			}
 		} else {
 			BasePlayerInstance<PlayerObject> instance = new BasePlayerInstance<>(initializer.getPlayer(),
@@ -127,7 +141,9 @@ class EaglerXServerPlayerInitializer<PlayerObject> implements
 				}
 				return;
 			}
-			initializer.complete();
+			if (!initializer.complete()) {
+				unregister(instance, false);
+			}
 		}
 	}
 
@@ -135,24 +151,34 @@ class EaglerXServerPlayerInitializer<PlayerObject> implements
 	public void destroyPlayer(IPlatformPlayer<PlayerObject> player) {
 		BasePlayerInstance<PlayerObject> instance = player.getPlayerAttachment();
 		if (instance != null) {
-			try {
-				if (instance.isEaglerPlayer()) {
-					EaglerPlayerInstance<PlayerObject> eaglerInstance = (EaglerPlayerInstance<PlayerObject>) instance;
-					try {
-						server.unregisterEaglerPlayer(eaglerInstance);
-					} catch (EaglerXServer.RegistrationStateException ex) {
-						return;
-					}
-					server.eventDispatcher().dispatchDestroyPlayerEvent(eaglerInstance, null);
-				} else {
-					try {
-						server.unregisterPlayer(instance);
-					} catch (EaglerXServer.RegistrationStateException ex) {
-					}
+			unregister(instance, true);
+		}
+	}
+
+	/**
+	 * Undoes registration. A player the platform never accepted gets no destroy event, because plugins never saw
+	 * its initialize event. If the instance is already unregistered, only the supervisor drop runs.
+	 */
+	private void unregister(BasePlayerInstance<PlayerObject> instance, boolean dispatchDestroyEvent) {
+		try {
+			if (instance.isEaglerPlayer()) {
+				EaglerPlayerInstance<PlayerObject> eaglerInstance = (EaglerPlayerInstance<PlayerObject>) instance;
+				try {
+					server.unregisterEaglerPlayer(eaglerInstance);
+				} catch (EaglerXServer.RegistrationStateException ex) {
+					return;
 				}
-			} finally {
-				server.getSupervisorService().dropOwnPlayer(player.getUniqueId());
+				if (dispatchDestroyEvent) {
+					server.eventDispatcher().dispatchDestroyPlayerEvent(eaglerInstance, null);
+				}
+			} else {
+				try {
+					server.unregisterPlayer(instance);
+				} catch (EaglerXServer.RegistrationStateException ex) {
+				}
 			}
+		} finally {
+			server.getSupervisorService().dropOwnPlayer(instance.getUniqueId());
 		}
 	}
 

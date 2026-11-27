@@ -24,7 +24,13 @@ public interface IPlatformPlayerInitializer<PipelineAttachment extends IPipeline
 
 	void setPlayerAttachment(PlayerAttachment attachment);
 
-	void complete();
+	/**
+	 * Registers the player with the platform and lets the login continue.
+	 *
+	 * @return false if the connection closed or the login was cancelled first. The platform does not keep the player
+	 *         registered then. A disconnect that races the registration may already have called destroyPlayer.
+	 */
+	boolean complete();
 
 	void cancel();
 

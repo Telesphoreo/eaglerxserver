@@ -659,9 +659,17 @@ public class PlatformPluginVelocity implements IPlatform<Player> {
 			}
 
 			@Override
-			public void complete() {
+			public boolean complete() {
 				playerInstanceMap.put(player, p);
+				// Velocity fires DisconnectEvent once the channel is inactive, without waiting for PostLoginEvent.
+				// A player who left before the put was not found by dropPlayer, so remove it here instead.
+				if (!player.isActive()) {
+					playerInstanceMap.remove(player, p);
+					onComplete.accept(false);
+					return false;
+				}
 				onComplete.accept(true);
+				return true;
 			}
 
 			@Override

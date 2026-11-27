@@ -636,7 +636,7 @@ public class PlatformPluginBukkit extends JavaPlugin implements IPlatform<Player
 			}
 
 			@Override
-			public void complete() {
+			public boolean complete() {
 				Object obj = null;
 				synchronized (p) {
 					if (p.closeRedirector != null) {
@@ -646,7 +646,7 @@ public class PlatformPluginBukkit extends JavaPlugin implements IPlatform<Player
 				}
 				if (obj != null) {
 					onComplete.accept(obj);
-					return;
+					return false;
 				}
 				playerInstanceMap.put(player, p);
 				p.confirmTask = getServer().getScheduler().runTaskLaterAsynchronously(PlatformPluginBukkit.this, () -> {
@@ -660,6 +660,7 @@ public class PlatformPluginBukkit extends JavaPlugin implements IPlatform<Player
 					listener.handlePreConnect(p);
 				}
 				onComplete.accept(true);
+				return true;
 			}
 
 			@Override

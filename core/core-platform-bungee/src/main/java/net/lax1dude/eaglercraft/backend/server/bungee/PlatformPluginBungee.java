@@ -589,9 +589,17 @@ public class PlatformPluginBungee extends Plugin implements IPlatform<ProxiedPla
 			}
 
 			@Override
-			public void complete() {
+			public boolean complete() {
 				playerInstanceMap.put(player, p);
+				// BungeeCord fires PlayerDisconnectEvent without waiting for PostLoginEvent. A player who left
+				// before the put was not found by dropPlayer, so remove it here instead.
+				if (!player.isConnected()) {
+					playerInstanceMap.remove(player, p);
+					onComplete.accept(false);
+					return false;
+				}
 				onComplete.accept(true);
+				return true;
 			}
 
 			@Override

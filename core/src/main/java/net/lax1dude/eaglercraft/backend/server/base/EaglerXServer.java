@@ -590,14 +590,19 @@ public class EaglerXServer<PlayerObject> implements IEaglerXServerImpl<PlayerObj
 			}
 
 			IPlatformPlayer<PlayerObject> platformPlayer = playerInstance.getPlatformPlayer();
-			if (platformPlayer.isSetViewDistanceSupportedPaper()) {
-				int distance = config.getSettings().getEaglerPlayersViewDistance();
-				if (distance > 0) {
-					platformPlayer.setViewDistancePaper(Math.max(distance, 3));
+			try {
+				if (platformPlayer.isSetViewDistanceSupportedPaper()) {
+					int distance = config.getSettings().getEaglerPlayersViewDistance();
+					if (distance > 0) {
+						platformPlayer.setViewDistancePaper(Math.max(distance, 3));
+					}
 				}
-			}
 
-			updateChecker.sendUpdateMessage(platformPlayer);
+				updateChecker.sendUpdateMessage(platformPlayer);
+			} catch (Exception ex) {
+				// The login must still complete, or the player is never handed to the platform or removed
+				logger().error("Uncaught exception initializing player", ex);
+			}
 
 			onComplete.run();
 		});
