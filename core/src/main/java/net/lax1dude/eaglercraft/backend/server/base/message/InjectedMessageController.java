@@ -148,6 +148,9 @@ public class InjectedMessageController extends MessageController {
 						onException(e);
 						output.add(Unpooled.EMPTY_BUFFER);
 						return;
+					} catch (RuntimeException | Error e) {
+						buf.release();
+						throw e;
 					} finally {
 						os.buffer = null;
 					}

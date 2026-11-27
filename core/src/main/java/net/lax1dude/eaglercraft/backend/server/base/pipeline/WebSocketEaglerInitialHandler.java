@@ -136,34 +136,31 @@ public class WebSocketEaglerInitialHandler extends MessageToMessageCodec<ByteBuf
 
 	public ChannelFuture sendErrorCode(ChannelHandlerContext ctx, int handshakeProtocol, int errorCode,
 			Object errorComponent) {
+		// Serialize before allocating, so a component that fails to serialize does not leave a buffer behind.
+		boolean v3 = handshakeProtocol >= 3 && canSendV3Kick;
+		String errorMessage;
+		int maxLength;
+		if (v3) {
+			errorMessage = server.componentHelper().serializeLegacyJSON(errorComponent);
+			maxLength = 65535;
+		} else {
+			errorMessage = server.componentHelper().serializeLegacySection(errorComponent);
+			maxLength = 255;
+		}
+		if (errorMessage.length() > maxLength) {
+			errorMessage = errorMessage.substring(0, maxLength);
+		}
+		byte[] msg = errorMessage.getBytes(StandardCharsets.UTF_8);
+		int len = Math.min(msg.length, maxLength);
 		ByteBuf buf = ctx.alloc().buffer();
 		buf.writeByte(HandshakePacketTypes.PROTOCOL_SERVER_ERROR);
 		buf.writeByte(errorCode);
-		if (handshakeProtocol >= 3 && canSendV3Kick) {
-			String errorMessage = server.componentHelper().serializeLegacyJSON(errorComponent);
-			if (errorMessage.length() > 65535) {
-				errorMessage = errorMessage.substring(0, 65535);
-			}
-			byte[] msg = errorMessage.getBytes(StandardCharsets.UTF_8);
-			int len = msg.length;
-			if (len > 65535) {
-				len = 65535;
-			}
+		if (v3) {
 			buf.writeShort(len);
-			buf.writeBytes(msg, 0, len);
 		} else {
-			String errorMessage = server.componentHelper().serializeLegacySection(errorComponent);
-			if (errorMessage.length() > 255) {
-				errorMessage = errorMessage.substring(0, 255);
-			}
-			byte[] msg = errorMessage.getBytes(StandardCharsets.UTF_8);
-			int len = msg.length;
-			if (len > 255) {
-				len = 255;
-			}
 			buf.writeByte(len);
-			buf.writeBytes(msg, 0, len);
 		}
+		buf.writeBytes(msg, 0, len);
 		return ctx.writeAndFlush(buf);
 	}
 
