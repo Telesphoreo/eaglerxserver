@@ -53,7 +53,7 @@ public class ExtCapabilityMap {
 		try {
 			Set<ExtendedCapabilitySpec> caps = pluginCapabilities.get(plugin);
 			if (caps == null) {
-				pluginCapabilities.put(capability, caps = new HashSet<>());
+				pluginCapabilities.put(plugin, caps = new HashSet<>());
 			}
 			caps.add(capability);
 		} finally {
