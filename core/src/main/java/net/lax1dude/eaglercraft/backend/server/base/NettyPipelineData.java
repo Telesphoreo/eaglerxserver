@@ -256,6 +256,8 @@ public class NettyPipelineData extends IIdentifiedConnection.Base
 					channel.close();
 				}, server.getConfig().getSettings().getEaglerLoginTimeout());
 			}
+			// The pending task holds this connection, so cancel it as soon as the channel closes.
+			channel.closeFuture().addListener((ChannelFutureListener) (f) -> cancelLoginTimeoutHelper());
 		}
 	}
 

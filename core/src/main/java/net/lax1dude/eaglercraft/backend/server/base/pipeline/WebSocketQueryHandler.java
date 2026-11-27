@@ -170,6 +170,10 @@ public class WebSocketQueryHandler extends ChannelInboundHandlerAdapter
 	@Override
 	public void channelInactive(ChannelHandlerContext ctx) throws Exception {
 		WAITING_PROMISE_HANDLE.setRelease(this, 0);
+		IPlatformTask task = closeTask;
+		if (task != null) {
+			task.cancel();
+		}
 		super.channelInactive(ctx);
 	}
 
