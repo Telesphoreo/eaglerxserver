@@ -45,12 +45,13 @@ class RateLimitMessage {
 		}
 	}
 
+	// Each frame takes its own reference, which the write releases, so the shared buffers stay readable.
 	static BinaryWebSocketFrame getBlockedLoginMessage() {
-		return new BinaryWebSocketFrame(Unpooled.wrappedBuffer(blockedLogin));
+		return new BinaryWebSocketFrame(blockedLogin.retainedDuplicate());
 	}
 
 	static BinaryWebSocketFrame getLockedLoginMessage() {
-		return new BinaryWebSocketFrame(Unpooled.wrappedBuffer(lockedLogin));
+		return new BinaryWebSocketFrame(lockedLogin.retainedDuplicate());
 	}
 
 	static TextWebSocketFrame getBlockedQueryMessage() {
