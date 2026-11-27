@@ -435,7 +435,8 @@ public class EaglerXServer<PlayerObject> implements IEaglerXServerImpl<PlayerObj
 						Math.min(skinConf.getSkinCacheCompressionLevel(), 9), skinConf.isSkinCacheSQLiteCompatible(),
 						logger());
 				logger().info("Connected to skin cache database successfully!");
-			} catch (SQLException e) {
+			} catch (SQLException | RuntimeException | ExceptionInInitializerError e) {
+				// EaglerDrivers reports a driver that cannot be installed or loaded as ExceptionInInitializerError
 				logger().error("Caught an exception while initializing the skin cache database", e);
 				if (skinCacheJDBCHandle != null) {
 					for (int i = 0; i < skinCacheJDBCHandle.length; ++i) {
@@ -446,11 +447,17 @@ public class EaglerXServer<PlayerObject> implements IEaglerXServerImpl<PlayerObj
 					}
 					skinCacheJDBCHandle = null;
 				}
-				return;
+				datastore = null;
 			}
-			skinCacheService.setDelegate(new SkinCacheService(
-					new SkinCacheDownloader(httpClient, skinConf.getValidSkinDownloadURLs()), datastore,
-					skinConf.getSkinCacheMemoryKeepSeconds(), skinConf.getSkinCacheMemoryMaxObjects(), logger()));
+			if (datastore != null) {
+				skinCacheService.setDelegate(new SkinCacheService(
+						new SkinCacheDownloader(httpClient, skinConf.getValidSkinDownloadURLs()), datastore,
+						skinConf.getSkinCacheMemoryKeepSeconds(), skinConf.getSkinCacheMemoryMaxObjects(), logger()));
+			} else {
+				logger().error("The skin cache database is unavailable, so skin and cape downloads stay disabled until "
+						+ "EaglerXServer restarts");
+				skinCacheService.setDelegate(DeferredStartSkinCache.UNAVAILABLE);
+			}
 		}
 
 		skinService.handleEnabled();

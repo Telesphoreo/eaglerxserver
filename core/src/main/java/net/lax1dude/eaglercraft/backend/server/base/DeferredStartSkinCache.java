@@ -25,6 +25,47 @@ import net.lax1dude.eaglercraft.backend.skin_cache.ISkinCacheService;
 
 class DeferredStartSkinCache implements ISkinCacheService {
 
+	/**
+	 * Answers every lookup with {@link ISkinCacheService#ERROR}, for when the skin cache database cannot be reached.
+	 */
+	static final ISkinCacheService UNAVAILABLE = new ISkinCacheService() {
+
+		@Override
+		public void resolveSkinByURL(String skinURL, Consumer<byte[]> callback) {
+			callback.accept(ERROR);
+		}
+
+		@Override
+		public void resolveCapeByURL(String capeURL, Consumer<byte[]> callback) {
+			callback.accept(ERROR);
+		}
+
+		@Override
+		public void tick() {
+		}
+
+		@Override
+		public int getTotalMemorySkins() {
+			return 0;
+		}
+
+		@Override
+		public int getTotalMemoryCapes() {
+			return 0;
+		}
+
+		@Override
+		public int getTotalStoredSkins() {
+			return 0;
+		}
+
+		@Override
+		public int getTotalStoredCapes() {
+			return 0;
+		}
+
+	};
+
 	private final List<Consumer<ISkinCacheService>> deferredTasks = new LinkedList<>();
 
 	private ISkinCacheService service;
