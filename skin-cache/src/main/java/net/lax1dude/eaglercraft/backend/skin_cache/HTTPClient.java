@@ -151,12 +151,17 @@ public class HTTPClient implements IHTTPClient {
 
 	}
 
+	/**
+	 * Calls the response callback exactly once: with the response, with a redirect's result, or with an error when
+	 * the request fails or the server closes the connection before the response is complete.
+	 */
 	private class NettyHttpResponseHandler extends SimpleChannelInboundHandler<HttpObject> {
 
 		protected final Consumer<Response> responseCallback;
 		protected final RedirectTracker redirectTracker;
 		protected int responseCode = -1;
 		protected ByteBuf buffer = null;
+		protected boolean completed = false;
 
 		protected NettyHttpResponseHandler(Consumer<Response> responseCallback, RedirectTracker redirectTracker) {
 			this.responseCallback = responseCallback;
@@ -165,10 +170,14 @@ public class HTTPClient implements IHTTPClient {
 
 		@Override
 		protected void channelRead0(ChannelHandlerContext ctx, HttpObject msg) throws Exception {
+			if (completed) {
+				return;
+			}
 			if (msg instanceof HttpResponse response) {
 				responseCode = response.status().code();
 				if (responseCode == 301 || responseCode == 302 || responseCode == 303 || responseCode == 307
 						|| responseCode == 308) {
+					completed = true;
 					ctx.channel().pipeline().remove(this);
 					ctx.channel().close();
 					if (responseCode == 303) {
@@ -216,12 +225,46 @@ public class HTTPClient implements IHTTPClient {
 
 		@Override
 		public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
+			fail(ctx, cause);
+		}
+
+		@Override
+		public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+			// The codec emits nothing when the server closes before the headers, or partway through a body with a
+			// Content-Length, so this is the only notice of those failures.
+			fail(ctx, new IOException("Connection closed before the response was complete"));
+			super.channelInactive(ctx);
+		}
+
+		@Override
+		public void handlerRemoved(ChannelHandlerContext ctx) throws Exception {
+			releaseBuffer();
+		}
+
+		private void fail(ChannelHandlerContext ctx, Throwable cause) {
+			if (completed) {
+				return;
+			}
+			completed = true;
+			releaseBuffer();
+			ctx.channel().close();
 			responseCallback.accept(new Response(cause));
 		}
 
+		private void releaseBuffer() {
+			if (buffer != null) {
+				buffer.release();
+				buffer = null;
+			}
+		}
+
 		private void done(ChannelHandlerContext ctx) {
+			completed = true;
+			// The callback owns the buffer from here
+			ByteBuf data = buffer;
+			buffer = null;
 			try {
-				responseCallback.accept(new Response(responseCode, redirectTracker.redirects > 0, buffer));
+				responseCallback.accept(new Response(responseCode, redirectTracker.redirects > 0, data));
 			} finally {
 				ctx.channel().pipeline().remove(this);
 				ctx.channel().close();
@@ -248,6 +291,10 @@ public class HTTPClient implements IHTTPClient {
 		int port = uri.getPort();
 		boolean ssl = false;
 		String scheme = uri.getScheme();
+		if (scheme == null) {
+			responseCallback.accept(new Response(new UnsupportedOperationException("Missing scheme: " + uri)));
+			return;
+		}
 		switch (scheme) {
 		case "http":
 			if (port == -1) {
@@ -265,7 +312,16 @@ public class HTTPClient implements IHTTPClient {
 			return;
 		}
 
+		if (port > 65535) {
+			responseCallback.accept(new Response(new IllegalArgumentException("Invalid port: " + uri)));
+			return;
+		}
+
 		String host = uri.getHost();
+		if (host == null) {
+			responseCallback.accept(new Response(new IllegalArgumentException("Missing host: " + uri)));
+			return;
+		}
 		InetAddress[] addresses = addressCache.getIfPresent(host);
 		if (addresses == null) {
 			try {
