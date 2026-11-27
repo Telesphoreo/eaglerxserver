@@ -87,7 +87,7 @@ class RegisterSkinDownloader {
 	}
 
 	private void countDown() {
-		if ((int) COUNT_DOWN_HANDLE.getAndAdd(this, -1) == 0) {
+		if ((int) COUNT_DOWN_HANDLE.getAndAdd(this, -1) == 1) {
 			state.handleComplete(player, skinResult, capeResult, onComplete);
 		}
 	}
